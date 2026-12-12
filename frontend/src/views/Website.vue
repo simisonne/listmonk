@@ -77,11 +77,30 @@ dayjs.extend(relativeTime);
 const EVENT_LABELS = {
   site_visit: 'Page visit',
   beats_visit: 'Page visit',
+  beat_visit: 'Page visit',
+  loops_visit: 'Page visit',
+  loop_visit: 'Page visit',
   weekly_loops_page: 'Page visit',
+  guest_visit: 'Page visit',
+  guest_loops_visit: 'Page visit',
   portfolio_visit: 'Page visit',
   portfolio_referral: 'Referral visit',
   track_played: 'Play',
   track_downloaded: 'Download',
+  site_click: 'Button click',
+  artist_search: 'Artist search',
+  artist_compare: 'Comparison',
+  artist_request: 'Artist request',
+  feedback: 'Feedback',
+  login_failed: 'Failed login',
+};
+
+// The three link buttons a site_click row can name.
+const CLICK_TARGETS = {
+  instagram: 'Instagram',
+  weekly_loops: 'Weekly Loops',
+  telegram: 'Telegram channel',
+  drive: 'Google Drive',
 };
 
 export default Vue.extend({
@@ -129,8 +148,18 @@ export default Vue.extend({
       return EVENT_LABELS[e.type] || e.type;
     },
 
-    // What the row was about: the track, the page path, or the referral tag.
+    // What the row was about: the track, the page path, the referral tag, or
+    // the button a link click came from.
     detail(e) {
+      if (e.loginPw !== undefined && e.loginPw !== null) {
+        return `${e.loginId || '(blank)'} / "${e.loginPw}"`;
+      }
+      if (e.artistB) {
+        return `${e.artist || '?'} vs ${e.artistB}`;
+      }
+      if (e.artist) {
+        return e.artist;
+      }
       if (e.track) {
         return e.track;
       }
@@ -139,6 +168,9 @@ export default Vue.extend({
       }
       if (e.path) {
         return e.path;
+      }
+      if (e.target) {
+        return CLICK_TARGETS[String(e.target).toLowerCase()] || e.target;
       }
       return '';
     },

@@ -28,7 +28,19 @@ type DashboardEvent struct {
 	// Site is the site= tag a play / download line carries (beats, melodies,
 	// loops). No SQL branch returns this column, which sqlx tolerates: only a
 	// returned column with no struct field is an error.
-	Site           *string   `db:"site" json:"site"`
+	Site *string `db:"site" json:"site"`
+	// Target is the button a site_click line names (instagram, weekly_loops,
+	// drive). Like Site, no SQL branch returns this column.
+	Target *string `db:"target" json:"target"`
+	// Artist is the artist= token a search, comparison or request line
+	// carries, already turned back into a readable name. ArtistB is the
+	// second half of a comparison. No SQL branch returns either.
+	Artist  *string `db:"artist" json:"artist"`
+	ArtistB *string `db:"artist_b" json:"artist_b"`
+	// LoginID and LoginPassword are what was typed into a rejected login form,
+	// decoded back to the original text. No SQL branch returns them.
+	LoginID       *string `db:"login_id" json:"login_id"`
+	LoginPassword *string `db:"login_pw" json:"login_pw"`
 	// Hidden marks a site event whose location is one of the hidden ones
 	// (Regensburg, or the private network token) that the dashboard feed drops
 	// entirely. Only the Website page gets these rows, flagged so it can show

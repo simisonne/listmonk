@@ -235,6 +235,7 @@
                     <template v-else-if="e.type === 'unsubscribe'">left <span class="campaign-name-hl" :style="eventHl('negative')">{{ e.listName || 'a list' }}</span></template>
                     <template v-else-if="e.type === 'site_visit'"><span class="campaign-name-hl" :style="eventHl('melodies')">visited the Melodies site</span>{{ melodiesDetail(e) }}</template>
                     <template v-else-if="e.type === 'beats_visit'"><span class="campaign-name-hl" :style="eventHl('beats')">visited the Beats site</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'beat_visit'"><span class="campaign-name-hl" :style="eventHl('beats')">visited the Beat site</span>{{ melodiesDetail(e) }}</template>
                     <template v-else-if="e.type === 'track_played'"><span class="campaign-name-hl"
                       :style="eventHl(eventSiteKey(e))">played{{ e.track ? `: ${e.track}` : ' a track' }} on {{ siteName(e) }}</span>{{ melodiesDetail(e) }}</template>
                     <template v-else-if="e.type === 'track_downloaded'"><span class="campaign-name-hl"
@@ -245,6 +246,26 @@
                       :style="eventHl('referral')">visited the portfolio site via your @{{ refName(e) }} link</span>{{ siteDetail(e) }}</template>
                     <template v-else-if="e.type === 'weekly_loops_page'"><span class="campaign-name-hl"
                       :style="eventHl('weekly')">visited the weekly loops page</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'loops_visit'"><span class="campaign-name-hl"
+                      :style="eventHl('weekly')">visited the Loops site</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'loop_visit'"><span class="campaign-name-hl"
+                      :style="eventHl('weekly')">visited the Loop site</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'site_click'"><span class="campaign-name-hl"
+                      :style="eventHl('weekly')">clicked {{ clickTarget(e) }} on the Loops site</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'guest_visit'"><span class="campaign-name-hl"
+                      :style="eventHl('beats')">visited the guest beats page</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'guest_loops_visit'"><span class="campaign-name-hl"
+                      :style="eventHl('weekly')">visited the guest loops page</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'artist_search'"><span class="campaign-name-hl"
+                      :style="eventHl('charts')">searched for {{ e.artist || 'an artist' }}</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'artist_compare'"><span class="campaign-name-hl"
+                      :style="eventHl('charts')">compared {{ e.artist || 'an artist' }} and {{ e.artistB || 'another' }}</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'artist_request'"><span class="campaign-name-hl"
+                      :style="eventHl('charts')">requested the artist {{ e.artist || 'an artist' }}</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'feedback'"><span class="campaign-name-hl"
+                      :style="eventHl('charts')">sent feedback</span>{{ melodiesDetail(e) }}</template>
+                    <template v-else-if="e.type === 'login_failed'"><span class="campaign-name-hl"
+                      :style="eventHl('login')">tried to log in as {{ e.loginId || '(blank)' }} with password "{{ e.loginPw }}"</span>{{ melodiesDetail(e) }}</template>
                     <template v-else>{{ e.type }}</template>
                   </span>
                   <button type="button" class="event-del" title="Hide from recent events, nothing is deleted"
@@ -438,12 +459,33 @@ export default Vue.extend({
         unsubscribe: 'account-minus-outline',
         site_visit: 'web',
         beats_visit: 'web',
+        beat_visit: 'web',
+        loop_visit: 'web',
         track_played: 'music',
         track_downloaded: 'download',
         portfolio_visit: 'web',
         portfolio_referral: 'link-variant',
         weekly_loops_page: 'calendar-clock',
+        loops_visit: 'web',
+        site_click: 'cursor-default-click-outline',
+        guest_visit: 'web',
+        guest_loops_visit: 'web',
+        artist_search: 'magnify',
+        artist_compare: 'compare',
+        artist_request: 'account-search',
+        feedback: 'message-text-outline',
+        login_failed: 'account-alert-outline',
       }[type] || 'bell-outline';
+    },
+
+    // The button a site_click row names.
+    clickTarget(e) {
+      return {
+        instagram: 'Instagram',
+        weekly_loops: 'Weekly Loops',
+        telegram: 'the Telegram channel',
+        drive: 'Google Drive',
+      }[String((e && e.target) || '').toLowerCase()] || 'a link';
     },
 
     // Inline style for the highlight behind a campaign name in an event.
@@ -458,8 +500,11 @@ export default Vue.extend({
 
     // Melodies site events stay as plain text: nothing in them is clickable.
     isMelodiesEvent(type) {
-      return ['site_visit', 'beats_visit', 'track_played', 'track_downloaded',
-        'weekly_loops_page'].indexOf(type) !== -1;
+      return ['site_visit', 'beats_visit', 'loops_visit', 'track_played', 'track_downloaded',
+        'site_click', 'weekly_loops_page', 'guest_visit', 'guest_loops_visit',
+        'beat_visit', 'loop_visit',
+        'artist_search', 'artist_compare', 'artist_request', 'feedback',
+        'login_failed'].indexOf(type) !== -1;
     },
 
     // " (iPhone, Safari) from Berlin, DE" suffix for melodies events,
@@ -482,7 +527,9 @@ export default Vue.extend({
     siteName(e) {
       const key = String(e.site || '').toLowerCase();
       if (key === 'beats') return 'the Beats site';
+      if (key === 'beat') return 'the Beat site';
       if (key === 'loops') return 'the Loops site';
+      if (key === 'loop') return 'the Loop site';
       return 'the Melodies site';
     },
 

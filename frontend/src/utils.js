@@ -88,6 +88,8 @@ export const EVENT_COLORS = {
   portfolio: { base: '#1f5eff', deep: '#1a4bd6' },
   referral: { base: '#7c3aed', deep: '#6425c7' },
   weekly: { base: '#0D9488', deep: '#115E59' },
+  charts: { base: '#0EA5E9', deep: '#0369A1' },
+  login: { base: '#F59E0B', deep: '#B45309' },
 };
 
 // The sites that are tracked, in the order the Website page lists them.
@@ -96,6 +98,8 @@ export const SITE_LABELS = {
   beats: 'Beats',
   loops: 'Loops',
   portfolio: 'Portfolio',
+  charts: 'Charts',
+  login: 'Login',
 };
 
 // Which site a site event belongs to. Page actions are bound to one site,
@@ -106,16 +110,39 @@ export const eventSiteKey = (e) => {
   if (t === 'site_visit') {
     return 'melodies';
   }
-  if (t === 'beats_visit') {
+  if (t === 'beats_visit' || t === 'beat_visit') {
     return 'beats';
   }
   if (t === 'weekly_loops_page') {
     return 'loops';
   }
+  if (t === 'loops_visit' || t === 'loop_visit' || t === 'site_click') {
+    return 'loops';
+  }
+  if (t === 'guest_visit') {
+    return 'beats';
+  }
+  if (t === 'guest_loops_visit') {
+    return 'loops';
+  }
+  if (t === 'artist_search' || t === 'artist_compare' || t === 'artist_request' || t === 'feedback') {
+    return 'charts';
+  }
+  if (t === 'login_failed') {
+    return 'login';
+  }
   if (t === 'portfolio_visit' || t === 'portfolio_referral') {
     return 'portfolio';
   }
   const tag = String((e && e.site) || '').toLowerCase();
+  // The gated pages tag their plays beat / loop, their public twins beats /
+  // loops; both wear the same colour.
+  if (tag === 'beat') {
+    return 'beats';
+  }
+  if (tag === 'loop') {
+    return 'loops';
+  }
   return ['beats', 'loops'].indexOf(tag) !== -1 ? tag : 'melodies';
 };
 

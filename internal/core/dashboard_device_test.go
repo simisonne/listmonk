@@ -223,10 +223,11 @@ func TestReadMelodiesEventsBeatsAndSiteTag(t *testing.T) {
 	t.Setenv("MELODIES_ACTIVITY_LOG", path)
 
 	evs := readMelodiesEvents(10)
-	// beat_page is the login gated page and must not reach the feed, so three
-	// of the four lines survive.
-	if len(evs) != 3 {
-		t.Fatalf("got %d events, want 3: %+v", len(evs), evs)
+	// All four lines survive: /beat is the login gated twin of /beats and now
+	// has a type of its own, so the feed can say Beat for one and Beats for
+	// the other.
+	if len(evs) != 4 {
+		t.Fatalf("got %d events, want 4: %+v", len(evs), evs)
 	}
 
 	// song= with the site tag last: the track must stop before it.
@@ -241,10 +242,13 @@ func TestReadMelodiesEventsBeatsAndSiteTag(t *testing.T) {
 		t.Errorf("event 1 = %+v, want track_played DJ DJ.mp3 site=beats Desktop", evs[1])
 	}
 
-	// The public beats page view is its own type now.
-	if evs[2].Type != "beats_visit" || evs[2].Location == nil || *evs[2].Location != "Berlin_DE" ||
-		evs[2].Site != nil {
-		t.Errorf("event 2 = %+v, want beats_visit Berlin_DE and no site tag", evs[2])
+	// The gated /beat page and the public /beats page are separate types.
+	if evs[2].Type != "beat_visit" || evs[2].Site != nil {
+		t.Errorf("event 2 = %+v, want beat_visit and no site tag", evs[2])
+	}
+	if evs[3].Type != "beats_visit" || evs[3].Location == nil || *evs[3].Location != "Berlin_DE" ||
+		evs[3].Site != nil {
+		t.Errorf("event 3 = %+v, want beats_visit Berlin_DE and no site tag", evs[3])
 	}
 }
 

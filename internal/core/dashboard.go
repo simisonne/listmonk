@@ -2,6 +2,7 @@ package core
 
 import (
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
@@ -119,17 +120,43 @@ var melodiesLogLine = regexp.MustCompile(`^\[(.*?)\]\s+user=(\S*)\s+action=(\S*)
 // its own optin row for the same event, with the address and list name on it,
 // so mapping the log line too showed every signup twice.
 var melodiesActionTypes = map[string]string{
-	"melodies_page":      "site_visit",
-	"beats_page":         "beats_visit",
+	"melodies_page": "site_visit",
+	"beats_page":    "beats_visit",
+	"loops_page":    "loops_visit",
+	// The login gated twins of those pages: /beat and /loop.
+	"beat_page":          "beat_visit",
+	"loop_page":          "loop_visit",
 	"song_play":          "track_played",
 	"song_download":      "track_downloaded",
+	"site_click":         "site_click",
 	"portfolio_visit":    "portfolio_visit",
 	"portfolio_referral": "portfolio_referral",
 	"weekly_loops_page":  "weekly_loops_page",
+	// The guest soundboards: the no login beats page and its loops twin.
+	"continue_as_guest": "guest_visit",
+	"guest_loops":       "guest_loops_visit",
+	// The charts side, behind a login: a visitor searching an artist, one
+	// comparison, an artist request or a feedback note.
+	"graphs_data":        "artist_search",
+	"compare":            "artist_compare",
+	"request_artist":     "artist_request",
+	"feedback_submitted": "feedback",
+	// A rejected login, with the id and password that were typed.
+	"login_failed": "login_failed",
 }
-// beat_page (the login gated beats page at /beat) is deliberately NOT mapped,
-// the same way loops_page is not: the feed shows what visitors did, not what
-// Simon did behind the login.
+
+// Never mapped, on purpose: blocked, ip_banned, rate_limit_ban, login,
+// login_failed, login_guest, admin_*, pc_* and kipo_poll. Those are bot
+// traffic, scanners and housekeeping, not visitors doing something.
+// email_list_subscribe is left out too: listmonk records its own optin row
+// for the same signup, so mapping it would show every one twice.
+
+// beat_page (the login gated beats page at /beat) is deliberately NOT mapped:
+// the feed shows what visitors did, not what Simon did behind the login.
+// loops_page IS mapped, because /loops is the public page since 2026-12-07 and
+// /loop is the gated one that logs nothing. site_click is a press on one of the
+// link buttons on the loops page (Instagram, Weekly Loops, Google Drive) and
+// carries a target= token.
 
 // siteEventOptions tunes the activity log reader.
 type siteEventOptions struct {
@@ -138,13 +165,52 @@ type siteEventOptions struct {
 	// leaves them out, the Website page lists them behind its own toggle with
 	// Hidden set on the event.
 	includeHiddenLocations bool
+	// hideBotsOnMusicPages drops bot rows for /loops and /melodies from the
+	// dashboard feed. Link unfurlers, uptime checkers and crawlers hit those
+	// two pages in volume, and "someone loops_page" for a crawl drowns out the
+	// rows for people. The Website page keeps them: it is the audit list, so no
+	// other caller turns this on.
+	hideBotsOnMusicPages bool
+}
+
+// botHiddenSites lists the site= tokens whose bot traffic leaves the feed: the
+// two public music pages. Every other page, /hire-me included, keeps its bot
+// rows, so a crawler reaching the portfolio still shows.
+var botHiddenSites = map[string]bool{"loops": true, "melodies": true}
+
+// isBotDevice reports whether the log line's device or browser token is Bot.
+func isBotDevice(device, browser string) bool {
+	return strings.EqualFold(device, "Bot") || strings.EqualFold(browser, "Bot")
+}
+
+// hidesBotEvent reports whether a bot row belongs to /loops or /melodies. The
+// page is known from the event type for the two page views, and from the site=
+// token for the clicks, plays and downloads those pages log. A line with no
+// site token cannot be pinned to a page, so it keeps its row.
+func hidesBotEvent(typ, site, device, browser string) bool {
+	if !isBotDevice(device, browser) {
+		return false
+	}
+	if typ == "loops_visit" || typ == "site_visit" {
+		return true
+	}
+	return botHiddenSites[strings.ToLower(strings.TrimSpace(site))]
+}
+
+// strOf reads an optional event field.
+func strOf(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 // readMelodiesEvents tails the PI-Website activity log (newest lines first)
-// and returns up to lim site events with his own network's visits dropped.
-// A missing or unreadable log simply yields no events.
+// and returns up to lim site events with his own network's visits dropped, and
+// bot traffic on the two public music pages dropped as well. A missing or
+// unreadable log simply yields no events.
 func readMelodiesEvents(lim int) []models.DashboardEvent {
-	return readSiteEvents(lim, siteEventOptions{})
+	return readSiteEvents(lim, siteEventOptions{hideBotsOnMusicPages: true})
 }
 
 // readSiteEvents tails the PI-Website activity log (newest lines first) and
@@ -229,6 +295,45 @@ func readSiteEvents(lim int, opt siteEventOptions) []models.DashboardEvent {
 		}
 		if s := parseMelodiesMetaToken(m[4], "site"); s != "" {
 			ev.Site = &s
+		}
+		// Bot rows on /loops and /melodies are noise: a crawler or a link
+		// unfurler that touched the page is not a visitor. Everything else,
+		// the portfolio site included, keeps its bot rows.
+		if opt.hideBotsOnMusicPages &&
+			hidesBotEvent(typ, strOf(ev.Site), strOf(ev.Device), strOf(ev.Browser)) {
+			continue
+		}
+		if tg := parseMelodiesMetaToken(m[4], "target"); tg != "" {
+			ev.Target = &tg
+		}
+		if a := parseMelodiesMetaToken(m[4], "artist"); a != "" {
+			name := displayArtist(a)
+			ev.Artist = &name
+		}
+		if a := parseMelodiesMetaToken(m[4], "artist_b"); a != "" {
+			name := displayArtist(a)
+			ev.ArtistB = &name
+		}
+		if id := parseMelodiesMetaToken(m[4], "id"); id != "" {
+			value := displayField(id)
+			ev.LoginID = &value
+		}
+		// pw= may legitimately be empty (someone left the field blank), so the
+		// presence of the key is what decides, not its value.
+		if melodiesMetaTokenRes["pw"].MatchString(m[4]) {
+			value := displayField(parseMelodiesMetaToken(m[4], "pw"))
+			ev.LoginPassword = &value
+		}
+		// A rejected login with nothing filled in is bot traffic: a scanner
+		// posting an empty form. It carries no information, so it does not get
+		// a row. One filled field is enough to keep it (someone typing a
+		// username and no password is still someone).
+		if typ == "login_failed" {
+			emptyID := ev.LoginID == nil || *ev.LoginID == ""
+			emptyPW := ev.LoginPassword == nil || *ev.LoginPassword == ""
+			if emptyID && emptyPW {
+				continue
+			}
 		}
 		out = append(out, ev)
 	}
@@ -321,6 +426,33 @@ var melodiesMetaTokenRes = map[string]*regexp.Regexp{
 	"path":    regexp.MustCompile(`(?:^|\s)path=(\S+)`),
 	"ip":      regexp.MustCompile(`(?:^|\s)ip=(\S+)`),
 	"site":    regexp.MustCompile(`(?:^|\s)site=(\S+)`),
+	"target":  regexp.MustCompile(`(?:^|\s)target=(\S+)`),
+	// The artist= and artist_b= tokens a search, comparison or request line
+	// carries. The site writes them as ONE token (spaces become underscores)
+	// because every meta value has to survive a whitespace split.
+	"artist":   regexp.MustCompile(`(?:^|\s)artist=(\S+)`),
+	"artist_b": regexp.MustCompile(`(?:^|\s)artist_b=(\S+)`),
+	// The id and password typed into a rejected login form. Percent encoded by
+	// the site so a space or a quote survives the whitespace split.
+	"id": regexp.MustCompile(`(?:^|\s)id=(\S*)`),
+	"pw": regexp.MustCompile(`(?:^|\s)pw=(\S*)`),
+}
+
+// displayField percent decodes a value the site wrote with quote(). A value
+// with no escapes comes back unchanged.
+func displayField(token string) string {
+	out, err := url.QueryUnescape(token)
+	if err != nil {
+		return token
+	}
+	return out
+}
+
+// displayArtist turns a log token such as Taylor_Swift back into the name a
+// human reads. The site is the only writer and it always replaces runs of
+// whitespace with a single underscore.
+func displayArtist(token string) string {
+	return strings.TrimSpace(strings.ReplaceAll(token, "_", " "))
 }
 
 // parseMelodiesMetaToken extracts a single token value such as device=iPhone
